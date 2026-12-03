@@ -353,30 +353,41 @@
 
   <!-- View Course Modal -->
   <dialog id="viewCourseModal" class="modal">
-    <div class="modal-box bg-base-100 text-base-content rounded-3xl border border-base-300 max-w-md p-6">
+    <div class="modal-box bg-base-100 text-base-content rounded-3xl border border-base-300 max-w-md p-6 relative">
       <div class="flex items-start justify-between mb-3">
         <div>
           <span id="detailCourseNumber" class="text-[11px] font-mono font-bold opacity-70 uppercase tracking-wider block">#---</span>
           
-          <!-- Course Name with Inline Glossary Tool Button -->
+          <!-- Course Name with Restored Info Bubble Trigger Button -->
           <div class="flex items-center gap-2 mt-0.5">
             <h3 id="detailCourseName" class="font-serif font-bold text-xl text-base-content leading-snug">Course Name</h3>
             
-            <a 
-              id="glossaryToolBtn" 
-              href="{% url 'glossary' %}" 
-              target="_blank" 
-              title="View in Glossary" 
-              class="hidden btn btn-ghost btn-xs text-primary hover:bg-primary/10 p-1.5 rounded-lg shrink-0"
+            <button 
+              type="button"
+              id="modalGlossaryBtn"
+              style="display: none;"
+              onclick="toggleTermBubble(event, document.getElementById('detailCourseName').innerText)"
+              title="View Definition"
+              class="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/15 transition shrink-0 cursor-pointer"
             >
               <i class="fas fa-circle-info text-xs"></i>
-            </a>
+            </button>
           </div>
         </div>
         
         <form method="dialog">
           <button class="btn btn-sm btn-circle btn-ghost opacity-70">✕</button>
         </form>
+      </div>
+
+      <!-- Floating Info Bubble (Tooltip) -->
+      <div id="termInfoBubble" class="hidden absolute z-50 w-72 p-4 rounded-2xl bg-base-100 text-base-content border border-base-300 shadow-2xl text-xs transition-all duration-150">
+        <div class="flex items-center justify-between mb-1.5">
+          <span id="bubbleTermBadge" class="badge badge-primary text-[9px] font-bold uppercase px-2 py-0.5">TERM</span>
+          <button type="button" onclick="hideTermBubble()" class="btn btn-xs btn-circle btn-ghost opacity-60 hover:opacity-100 h-5 w-5 min-h-0">✕</button>
+        </div>
+        <h4 id="bubbleTermTitle" class="font-serif font-bold text-sm text-base-content mb-1">Title</h4>
+        <p id="bubbleTermDefinition" class="opacity-80 leading-relaxed">Definition goes here.</p>
       </div>
 
       <div class="grid grid-cols-2 gap-3 mb-4">
@@ -564,62 +575,6 @@
             if (topBanner) topBanner.style.display = 'none';
           }
         }, 200);
-      }
-    }
-
-    function openCourseDetailsModal(element, event) {
-      if (event) {
-          event.stopPropagation();
-      }
-
-      const courseNumber = element ? (element.getAttribute('data-course-number') || '') : '';
-      const courseName = element ? (element.getAttribute('data-course-name') || '') : '';
-      const credits = element ? (element.getAttribute('data-credits') || '5.0') : '5.0';
-      const prereqs = element ? (element.getAttribute('data-prerequisite') || 'None') : 'None';
-      const commitment = element ? (element.getAttribute('data-commitment') || 'N/A') : 'N/A';
-      const description = element ? (element.getAttribute('data-description') || 'No description available.') : 'No description available.';
-
-      const numElem = document.getElementById('detailCourseNumber');
-      if (numElem) numElem.innerText = '#' + courseNumber;
-
-      const nameElem = document.getElementById('detailCourseName');
-      if (nameElem) nameElem.innerText = courseName;
-
-      const prereqsElem = document.getElementById('detailPrereqs');
-      if (prereqsElem) prereqsElem.innerText = prereqs;
-
-      const commitElem = document.getElementById('detailCommitment');
-      if (commitElem) commitElem.innerText = commitment;
-
-      const descElem = document.getElementById('detailDescription');
-      if (descElem) descElem.innerText = description;
-
-      const creditsElem = document.getElementById('detailCredits');
-      if (creditsElem) creditsElem.innerText = credits + ' Credits';
-
-      const lengthElem = credits === "5.0" ? "Semester" : "Year";
-      if (creditsElem) creditsElem.innerText = credits + ' Credits • ' + lengthElem;
-
-      const nameLower = courseName.toLowerCase();
-      const targetAbbreviations = ['ap', 'honors', 'ib', 'cp', 'pltw', 'rop', 'cte'];
-      
-      const hasKeyword = targetAbbreviations.some(abbr => {
-          const regex = new RegExp(`\\b${abbr}\\b`, 'i');
-          return regex.test(nameLower);
-      });
-
-      const toolBtn = document.getElementById('glossaryToolBtn');
-      if (toolBtn) {
-          if (hasKeyword) {
-              toolBtn.classList.remove('hidden');
-          } else {
-              toolBtn.classList.add('hidden');
-          }
-      }
-
-      const modal = document.getElementById('viewCourseModal');
-      if (modal && typeof modal.showModal === 'function') {
-          modal.showModal();
       }
     }
 
@@ -1030,5 +985,178 @@
             courseToRemove = null;
         }
     }
+
+    function saveCoursePlanData(planData) {
+      const consent = localStorage.getItem('cookie_consent');
+      if (consent === 'declined') return;
+      localStorage.setItem('user_course_plan', JSON.stringify(planData));
+    }
+
+    function updateLocalPlanState(courseNumber, action) {
+      if (localStorage.getItem('cookie_consent') === 'declined') {
+          let plan = JSON.parse(localStorage.getItem('user_course_plan') || '[]');
+          if (action === 'add') {
+              if (!plan.includes(courseNumber)) plan.push(courseNumber);
+          } else {
+              plan = plan.filter(num => num !== courseNumber);
+          }
+          localStorage.setItem('user_course_plan', JSON.stringify(plan));
+      }
+  }
+
+  const termDefinitions = {
+      'ap': {
+          title: 'Advanced Placement (AP)',
+          badge: 'AP',
+          definition: 'College-level courses curated by the College Board. Students can take AP exams in May to potentially earn college credit and extra GPA weighting.'
+      },
+      'honors': {
+          title: 'Honors Courses',
+          badge: 'Honors',
+          definition: 'Accelerated high school curriculum designed for increased depth and analytical workload, preparing students for AP or dual enrollment coursework.'
+      },
+      'ib': {
+          title: 'International Baccalaureate (IB)',
+          badge: 'IB',
+          definition: 'A rigorous global curriculum emphasizing critical thinking, independent research, and international context.'
+      },
+      'cp': {
+          title: 'College Preparatory (CP)',
+          badge: 'CP',
+          definition: 'Standard grade-level courses designed to meet basic high school graduation criteria and four-year university admission minimums.'
+      },
+      'pltw': {
+          title: 'Project Lead The Way (PLTW)',
+          badge: 'PLTW',
+          definition: 'Hands-on STEM elective tracks focusing on Engineering, Biomedical Science, and Computer Science with project-based learning.'
+      },
+      'rop': {
+          title: 'Regional Occupational Program (ROP)',
+          badge: 'ROP',
+          definition: 'Vocational and technical career-oriented courses offering real-world skills, industry certifications, and internships.'
+      },
+      'cte': {
+          title: 'Career Technical Education (CTE)',
+          badge: 'CTE',
+          definition: 'Programs designed to provide students with the technical skills and academic knowledge needed to prepare for employment and career pathways.'
+      }
+  };
+
+  function openCourseDetailsModal(element, event) {
+      if (event) {
+          event.stopPropagation();
+      }
+
+      const courseNumber = element ? (element.getAttribute('data-course-number') || '') : '';
+      const courseName = element ? (element.getAttribute('data-course-name') || '') : '';
+      const credits = element ? (element.getAttribute('data-credits') || '5.0') : '5.0';
+      const prereqs = element ? (element.getAttribute('data-prerequisite') || 'None') : 'None';
+      const commitment = element ? (element.getAttribute('data-commitment') || 'N/A') : 'N/A';
+      const description = element ? (element.getAttribute('data-description') || 'No description available.') : 'No description available.';
+
+      document.getElementById('detailCourseNumber').innerText = '#' + courseNumber;
+      document.getElementById('detailCourseName').innerText = courseName;
+      document.getElementById('detailPrereqs').innerText = prereqs;
+      document.getElementById('detailCommitment').innerText = commitment;
+      document.getElementById('detailDescription').innerText = description;
+
+      const lengthElem = credits === "5.0" ? "Semester" : "Year";
+      document.getElementById('detailCredits').innerText = credits + ' Credits • ' + lengthElem;
+
+      // Check strictly against keys in termDefinitions using word boundaries
+      const nameLower = courseName.toLowerCase();
+      const hasKeyword = Object.keys(termDefinitions).some(key => {
+          const regex = new RegExp(`\\b${key}\\b`, 'i');
+          return regex.test(nameLower);
+      });
+
+      const glossaryBtn = document.getElementById('modalGlossaryBtn');
+      if (glossaryBtn) {
+          glossaryBtn.style.display = hasKeyword ? 'inline-flex' : 'none';
+      }
+
+      // Hide active bubble when opening a new course
+      hideTermBubble();
+
+      const modal = document.getElementById('viewCourseModal');
+      if (modal && typeof modal.showModal === 'function') {
+          modal.showModal();
+      }
+  }
+
+  function toggleTermBubble(event, courseNameStr) {
+      if (event) event.stopPropagation();
+
+      const bubble = document.getElementById('termInfoBubble');
+      if (!bubble) return;
+
+      if (!bubble.classList.contains('hidden')) {
+          hideTermBubble();
+          return;
+      }
+
+      const nameLower = (courseNameStr || '').toLowerCase();
+      let matchedKey = null;
+
+      const keys = Object.keys(termDefinitions);
+      for (let key of keys) {
+          const regex = new RegExp(`\\b${key}\\b`, 'i');
+          if (regex.test(nameLower)) {
+              matchedKey = key;
+              break;
+          }
+      }
+
+      const termData = termDefinitions[matchedKey] || {
+          title: 'Course Classification',
+          badge: 'Info',
+          definition: 'Specialized high school course curriculum indicator.'
+      };
+
+      document.getElementById('bubbleTermBadge').innerText = termData.badge;
+      document.getElementById('bubbleTermTitle').innerText = termData.title;
+      document.getElementById('bubbleTermDefinition').innerText = termData.definition;
+
+      // Position bubble near the clicked info button inside the modal box
+      const rect = event.currentTarget.getBoundingClientRect();
+      const boxRect = document.querySelector('#viewCourseModal .modal-box').getBoundingClientRect();
+      
+      bubble.style.top = (rect.bottom - boxRect.top + 8) + 'px';
+      bubble.style.left = Math.max(12, (rect.left - boxRect.left)) + 'px';
+
+      bubble.classList.remove('hidden');
+  }
+
+  function hideTermBubble() {
+      const bubble = document.getElementById('termInfoBubble');
+      if (bubble) {
+          bubble.classList.add('hidden');
+      }
+  }
+
+  // Global click listener to handle closing popups, bubbles, and clicking away
+  document.addEventListener('click', (event) => {
+      const bubble = document.getElementById('termInfoBubble');
+      
+      // Close term info bubble if clicked outside of it
+      if (bubble && !bubble.classList.contains('hidden')) {
+          const isClickInsideBubble = bubble.contains(event.target);
+          const isClickOnTrigger = event.target.closest('[onclick*="toggleTermBubble"]');
+
+          if (!isClickInsideBubble && !isClickOnTrigger) {
+              hideTermBubble();
+          }
+      }
+
+      // Close native HTML <dialog> modals (viewCourseModal / addCourseModal) when clicking the backdrop
+      const viewModal = document.getElementById('viewCourseModal');
+      if (viewModal && viewModal.open) {
+          const box = viewModal.querySelector('.modal-box');
+          if (box && !box.contains(event.target)) {
+              viewModal.close();
+              hideTermBubble();
+          }
+      }
+  });
 </script>
 {% endblock %}

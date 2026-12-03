@@ -74,30 +74,18 @@
               {{ course.course_name|default:course.description }}
             </h2>
             
-            {% with c_name=course.course_name|default:course.description|lower %}
-            {% if 'ap' in c_name or 'honors' in c_name or 'ib' in c_name or 'cp' in c_name or 'pltw' in c_name or 'rop' in c_name or 'cte' in c_name %}
-              <a 
-                href="{% url 'glossary' %}" 
-                target="_blank"
-                onclick="event.stopPropagation();"
-                title="Definitions in Glossary"
-                class="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/10 transition shrink-0"
-              >
-                <i class="fas fa-circle-info text-xs"></i>
-              </a>
-            {% endif %}
-            {% endwith %}
-            {% if 'ap ' in c_name or ' honors ' in c_name or c_name|slice:":3" == 'ap ' or 'ib ' in c_name or 'cp ' in c_name or 'pltw ' in c_name or 'rop ' in c_name or 'cte ' in c_name %}
-            <a 
-              href="{% url 'glossary' %}" 
-              target="_blank"
-              onclick="event.stopPropagation();"
-              title="Definitions in Glossary"
-              class="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/10 transition shrink-0"
+            {% with c_name=course.course_name|default:course.description %}
+            <button 
+              type="button"
+              id="info-btn-{{ forloop.counter }}"
+              style="display: none;"
+              onclick="toggleTermBubble(event, '{{ c_name|escapejs }}')"
+              title="View Definition"
+              class="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/15 transition shrink-0 cursor-pointer"
             >
-              <i class="fas fa-wrench text-xs"></i>
-            </a>
-            {% endif %}
+              <i class="fas fa-circle-info text-xs"></i>
+            </button>
+            {% endwith %}
           </div>
           <p class="text-xs opacity-70 mt-0.5">
             Course #{{ course.course_number }} &bull; Grade: {{ course.grade_level }} &bull; Length: {{ course.length }} &bull; {{ course.section }}
@@ -184,7 +172,138 @@
 
 </div>
 
+<!-- Floating Info Bubble (Tooltip) -->
+<div id="termInfoBubble" class="hidden absolute z-50 w-64 p-3.5 rounded-2xl bg-base-100 text-base-content border border-base-300 shadow-2xl text-xs transition-all duration-150">
+  <div class="flex items-center justify-between mb-1">
+    <span id="bubbleTermBadge" class="badge badge-primary text-[9px] font-bold uppercase px-2 py-0.5">TERM</span>
+    <button type="button" onclick="hideTermBubble()" class="btn btn-xs btn-circle btn-ghost opacity-60 hover:opacity-100 h-5 w-5 min-h-0">✕</button>
+  </div>
+  <h4 id="bubbleTermTitle" class="font-serif font-bold text-xs text-base-content mb-1">Title</h4>
+  <p id="bubbleTermDefinition" class="opacity-80 leading-relaxed text-[11px]">Definition goes here.</p>
+</div>
+
 <script>
+  const termDefinitions = {
+      'ap': {
+          title: 'Advanced Placement (AP)',
+          badge: 'AP',
+          definition: 'College-level courses curated by the College Board. Students can take AP exams in May to potentially earn college credit and extra GPA weighting.'
+      },
+      'honors': {
+          title: 'Honors Courses',
+          badge: 'Honors',
+          definition: 'Accelerated high school curriculum designed for increased depth and analytical workload, preparing students for AP or dual enrollment coursework.'
+      },
+      'ib': {
+          title: 'International Baccalaureate (IB)',
+          badge: 'IB',
+          definition: 'A rigorous global curriculum emphasizing critical thinking, independent research, and international context.'
+      },
+      'cp': {
+          title: 'College Preparatory (CP)',
+          badge: 'CP',
+          definition: 'Standard grade-level courses designed to meet basic high school graduation criteria and four-year university admission minimums.'
+      },
+      'pltw': {
+          title: 'Project Lead The Way (PLTW)',
+          badge: 'PLTW',
+          definition: 'Hands-on STEM elective tracks focusing on Engineering, Biomedical Science, and Computer Science with project-based learning.'
+      },
+      'rop': {
+          title: 'Regional Occupational Program (ROP)',
+          badge: 'ROP',
+          definition: 'Vocational and technical career-oriented courses offering real-world skills, industry certifications, and internships.'
+      },
+      'cte': {
+          title: 'Career Technical Education (CTE)',
+          badge: 'CTE',
+          definition: 'Programs designed to provide students with the technical skills and academic knowledge needed to prepare for employment and career pathways.'
+      }
+  };
+
+  let activeBubbleTrigger = null;
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const keys = Object.keys(termDefinitions);
+    
+    document.querySelectorAll('.course-card').forEach((card, index) => {
+      const name = card.getAttribute('data-name') || '';
+      const hasKeyword = keys.some(key => {
+        const regex = new RegExp(`\\b${key}\\b`, 'i');
+        return regex.test(name);
+      });
+
+      const btn = document.getElementById(`info-btn-${index + 1}`);
+      if (btn) {
+        btn.style.display = hasKeyword ? 'inline-flex' : 'none';
+      }
+    });
+  });
+
+  function toggleTermBubble(event, courseNameStr) {
+      if (event) event.stopPropagation();
+
+      const bubble = document.getElementById('termInfoBubble');
+      if (!bubble) return;
+
+      const trigger = event.currentTarget;
+
+      if (!bubble.classList.contains('hidden') && activeBubbleTrigger === trigger) {
+          hideTermBubble();
+          return;
+      }
+
+      const nameLower = (courseNameStr || '').toLowerCase();
+      let matchedKey = null;
+
+      const keys = Object.keys(termDefinitions);
+      for (let key of keys) {
+          const regex = new RegExp(`\\b${key}\\b`, 'i');
+          if (regex.test(nameLower)) {
+              matchedKey = key;
+              break;
+          }
+      }
+
+      if (!matchedKey) {
+          hideTermBubble();
+          return;
+      }
+
+      const termData = termDefinitions[matchedKey];
+
+      document.getElementById('bubbleTermBadge').innerText = termData.badge;
+      document.getElementById('bubbleTermTitle').innerText = termData.title;
+      document.getElementById('bubbleTermDefinition').innerText = termData.definition;
+
+      // Position bubble compactly beneath the clicked info button with boundary protection
+      const rect = trigger.getBoundingClientRect();
+      const bubbleWidth = 256; // w-64 = 16rem = 256px
+      const maxLeft = window.scrollX + window.innerWidth - bubbleWidth - 16;
+      const desiredLeft = window.scrollX + rect.left;
+
+      bubble.style.top = (window.scrollY + rect.bottom + 6) + 'px';
+      bubble.style.left = Math.max(16, Math.min(desiredLeft, maxLeft)) + 'px';
+
+      bubble.classList.remove('hidden');
+      activeBubbleTrigger = trigger;
+  }
+
+  function hideTermBubble() {
+      const bubble = document.getElementById('termInfoBubble');
+      if (bubble) {
+          bubble.classList.add('hidden');
+      }
+      activeBubbleTrigger = null;
+  }
+
+  document.addEventListener('click', (e) => {
+      const bubble = document.getElementById('termInfoBubble');
+      if (bubble && !bubble.classList.contains('hidden') && !bubble.contains(e.target)) {
+          hideTermBubble();
+      }
+  });
+
   function toggleCard(detailsId, chevronId) {
     const details = document.getElementById(detailsId);
     const chevron = document.getElementById(chevronId);
@@ -214,6 +333,7 @@
   }
 
   function filterCourses() {
+    hideTermBubble();
     const searchInput = document.getElementById('courseSearch').value.toLowerCase().trim();
     const selectedSection = document.getElementById('departmentFilter').value;
     const cards = document.querySelectorAll('.course-card');
@@ -341,6 +461,33 @@
     if (pendingCourse) {
       toggleAdd(pendingCourse.btn, pendingCourse.courseNumber, true);
     }
+  });
+
+  function updateLocalPlanState(courseNumber, action) {
+      if (localStorage.getItem('cookie_consent') === 'declined') {
+          let plan = JSON.parse(localStorage.getItem('user_course_plan') || '[]');
+          if (action === 'add') {
+              if (!plan.includes(courseNumber)) plan.push(courseNumber);
+          } else {
+              plan = plan.filter(num => num !== courseNumber);
+          }
+          localStorage.setItem('user_course_plan', JSON.stringify(plan));
+      }
+  }
+
+  document.addEventListener('click', (event) => {
+      const bubble = document.getElementById('termInfoBubble');
+      
+      // Check if the bubble exists and is currently visible
+      if (bubble && !bubble.classList.contains('hidden')) {
+          // Check if the click happened outside the bubble and wasn't on a trigger button
+          const isClickInsideBubble = bubble.contains(event.target);
+          const isClickOnTrigger = event.target.closest('[onclick*="toggleTermBubble"]');
+
+          if (!isClickInsideBubble && !isClickOnTrigger) {
+              hideTermBubble();
+          }
+      }
   });
 </script>
 {% endblock %}

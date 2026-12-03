@@ -70,17 +70,30 @@ def get_or_create_guest_profile(request):
     if request.user.is_authenticated:
         profile, _ = StudentProfile.objects.get_or_create(user=request.user)
         return profile
+    
+    # If the user has not explicitly accepted cookies, do not create sessions or profiles
+    if request.COOKIES.get('cookie_consent') != 'accepted':
+        return None
 
     if not request.session.session_key:
         request.session.create()
 
     session_key = request.session.session_key
-    
     guest_username = f"guest_{session_key}"
     guest_user, _ = User.objects.get_or_create(username=guest_username)
     profile, _ = StudentProfile.objects.get_or_create(user=guest_user)
     
     return profile
+
+@require_POST
+def decline_cookies_view(request):
+    response = JsonResponse({'status': 'success'})
+    # Set a browser cookie indicating consent was declined
+    response.set_cookie('cookie_consent', 'declined', max_age=365*24*60*60)
+    # Clear session if it exists
+    if request.session.session_key:
+        request.session.flush()
+    return response
 
 def check_plan_dependencies(profile, student_courses):
     course_errors_map = {}
@@ -218,11 +231,16 @@ def check_plan_dependencies(profile, student_courses):
 
 def toggle_course(request):
     try:
+        
         data = json.loads(request.body)
         action = data.get('action')
         profile = get_or_create_guest_profile(request)
         course_number = data.get('course_number')
         override = data.get('override', False)
+        
+        if not profile:
+            return JsonResponse({'status': 'success'})
+        
 
         if course_number:
             course = get_object_or_404(Course, course_number=course_number)
@@ -545,6 +563,21 @@ def sort_key(sc):
 
 def four_year_plan_view(request):
     profile = get_or_create_guest_profile(request)
+    
+    if not profile:
+        return render(request, 'four_year_plan.html', {
+            'pre_hs_courses': [],
+            'years': [{'grade': g, 'label': f'{g}th grade', 'fall': [], 'spring': [], 'summer': []} for g in range(9, 13)],
+            'credits_earned': 0,
+            'credits_required': 220,
+            'credits_remaining': 220,
+            'ap_honors_total': 0,
+            'grad_year': 2030,
+            'all_courses': Course.objects.all(),
+            'all_student_courses': set(),
+            'read_only_mode': True,
+        })
+    
     grad_year = profile.graduation_year
     student_courses = StudentCourse.objects.filter(student=profile).select_related('course')
     pre_hs_courses = [sc for sc in student_courses if sc.is_pre_hs]

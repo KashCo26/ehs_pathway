@@ -16,4 +16,5 @@ urlpatterns = [
     path('academic_pathway_explorer/', views.academic_pathway_explorer, name='academic_pathway_explorer'),
     path('settings/', views.settings_view, name='settings'),
     path('glossary/', views.glossary_view, name='glossary'),
+    path('decline-cookies/', views.decline_cookies_view, name='decline_cookies'),
 ]
