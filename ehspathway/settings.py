@@ -147,3 +147,5 @@ STORAGES = {
 }
 
 NPM_BIN_PATH = "C:/Program Files/nodejs/npm.cmd"
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_SAVE_EVERY_REQUEST = False
