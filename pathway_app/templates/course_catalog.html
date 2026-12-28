@@ -464,15 +464,13 @@
   });
 
   function updateLocalPlanState(courseNumber, action) {
-      if (localStorage.getItem('cookie_consent') === 'declined') {
-          let plan = JSON.parse(localStorage.getItem('user_course_plan') || '[]');
-          if (action === 'add') {
-              if (!plan.includes(courseNumber)) plan.push(courseNumber);
-          } else {
-              plan = plan.filter(num => num !== courseNumber);
-          }
-          localStorage.setItem('user_course_plan', JSON.stringify(plan));
-      }
+    let plan = JSON.parse(localStorage.getItem('user_course_plan') || '[]');
+    if (action === 'add') {
+        if (!plan.includes(courseNumber)) plan.push(courseNumber);
+    } else {
+        plan = plan.filter(num => num !== courseNumber);
+    }
+    localStorage.setItem('user_course_plan', JSON.stringify(plan));
   }
 
   document.addEventListener('click', (event) => {

@@ -71,10 +71,7 @@ def get_or_create_guest_profile(request):
         profile, _ = StudentProfile.objects.get_or_create(user=request.user)
         return profile
     
-    # If the user has not explicitly accepted cookies, do not create sessions or profiles
-    if request.COOKIES.get('cookie_consent') != 'accepted':
-        return None
-
+    # Ensure a session key exists so guest planning works even without explicit cookie consent
     if not request.session.session_key:
         request.session.create()
 
@@ -84,16 +81,6 @@ def get_or_create_guest_profile(request):
     profile, _ = StudentProfile.objects.get_or_create(user=guest_user)
     
     return profile
-
-@require_POST
-def decline_cookies_view(request):
-    response = JsonResponse({'status': 'success'})
-    # Set a browser cookie indicating consent was declined
-    response.set_cookie('cookie_consent', 'declined', max_age=365*24*60*60)
-    # Clear session if it exists
-    if request.session.session_key:
-        request.session.flush()
-    return response
 
 def check_plan_dependencies(profile, student_courses):
     course_errors_map = {}
@@ -231,7 +218,6 @@ def check_plan_dependencies(profile, student_courses):
 
 def toggle_course(request):
     try:
-        
         data = json.loads(request.body)
         action = data.get('action')
         profile = get_or_create_guest_profile(request)
@@ -239,7 +225,7 @@ def toggle_course(request):
         override = data.get('override', False)
         
         if not profile:
-            return JsonResponse({'status': 'success'})
+            return JsonResponse({'status': 'error', 'message': 'Profile could not be initialized.'}, status=400)
         
 
         if course_number:
